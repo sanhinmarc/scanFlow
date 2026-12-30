@@ -12,12 +12,26 @@ android {
         applicationId = "com.scanflow.fr"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        val runNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = 100 + runNum
+        versionName = "1.0.$runNum"
+    }
+
+    signingConfigs {
+        create("scanflow") {
+            storeFile = file("scanflow-debug.jks")
+            storePassword = "scanflow123"
+            keyAlias = "scanflow"
+            keyPassword = "scanflow123"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("scanflow")
+        }
         release {
+            signingConfig = signingConfigs.getByName("scanflow")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

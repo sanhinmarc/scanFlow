@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from pathlib import Path
@@ -183,27 +184,45 @@ async def _translate_batch_openai(
 
 
 async def _translate_batch_free(items: list[dict]) -> dict[int, str]:
-    """Zero-config fallback using public Google Translate web endpoint."""
+    """Grouped Google Translate fallback to avoid rate-limits and partial translations."""
     out: dict[int, str] = {}
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        for item in items:
+    sep = "\n@@\n"
+    chunk_size = 10
+    async with httpx.AsyncClient(timeout=25.0) as client:
+        for i in range(0, len(items), chunk_size):
+            chunk = items[i : i + chunk_size]
+            joined = sep.join(it["en"].replace("\n", " ") for it in chunk)
+            ok_chunk = False
             try:
-                r = await client.get(
+                r = await client.post(
                     "https://translate.googleapis.com/translate_a/single",
-                    params={
-                        "client": "gtx",
-                        "sl": "en",
-                        "tl": "fr",
-                        "dt": "t",
-                        "q": item["en"],
-                    },
+                    params={"client": "gtx", "sl": "en", "tl": "fr", "dt": "t"},
+                    data={"q": joined},
                 )
                 if r.status_code == 200:
                     data = r.json()
-                    translated = "".join(seg[0] for seg in data[0] if seg and seg[0])
-                    out[item["id"]] = translated.strip()
+                    full_fr = "".join(seg[0] for seg in data[0] if seg and seg[0])
+                    parts = [p.strip() for p in re.split(r"\s*@@\s*", full_fr)]
+                    if len(parts) == len(chunk):
+                        for it, fr in zip(chunk, parts):
+                            out[it["id"]] = fr
+                        ok_chunk = True
             except Exception:
-                out[item["id"]] = item["en"]
+                pass
+
+            if not ok_chunk:
+                for it in chunk:
+                    try:
+                        r = await client.get(
+                            "https://translate.googleapis.com/translate_a/single",
+                            params={"client": "gtx", "sl": "en", "tl": "fr", "dt": "t", "q": it["en"]},
+                        )
+                        if r.status_code == 200:
+                            data = r.json()
+                            out[it["id"]] = "".join(seg[0] for seg in data[0] if seg and seg[0]).strip()
+                    except Exception:
+                        out[it["id"]] = it["en"]
+                    await asyncio.sleep(0.15)
     return out
 
 
@@ -212,13 +231,13 @@ async def translate_chapter_bubbles(
     series_title: str,
     settings: AppSettings,
 ) -> list[str]:
-    """Translates all bubbles of a chapter in contextual batches."""
+    """Translates all bubbles of a chapter in contextual batches with retries."""
     if not bubbles_text:
         return []
 
     glossary = load_glossary(series_title)
     results = list(bubbles_text)
-    batch_size = 45
+    batch_size = 25
 
     provider = settings.provider
     if provider == "gemini" and not settings.gemini_api_key:
@@ -238,27 +257,37 @@ async def translate_chapter_bubbles(
         ]
 
         translated_map: dict[int, str] = {}
-        try:
-            if provider == "gemini":
-                translated_map = await _translate_batch_gemini(
-                    batch_items, prev_ctx, series_title, glossary, settings
-                )
-            elif provider == "ollama":
-                translated_map = await _translate_batch_ollama(
-                    batch_items, prev_ctx, series_title, glossary, settings
-                )
-            elif provider == "openai":
-                translated_map = await _translate_batch_openai(
-                    batch_items, prev_ctx, series_title, glossary, settings
-                )
-            else:
-                translated_map = await _translate_batch_free(batch_items)
-        except Exception:
-            # Automatic graceful fallback if LLM fails
-            translated_map = await _translate_batch_free(batch_items)
+        if provider != "free":
+            for attempt in range(3):
+                try:
+                    if provider == "gemini":
+                        translated_map = await _translate_batch_gemini(
+                            batch_items, prev_ctx, series_title, glossary, settings
+                        )
+                    elif provider == "ollama":
+                        translated_map = await _translate_batch_ollama(
+                            batch_items, prev_ctx, series_title, glossary, settings
+                        )
+                    elif provider == "openai":
+                        translated_map = await _translate_batch_openai(
+                            batch_items, prev_ctx, series_title, glossary, settings
+                        )
+                    if translated_map:
+                        break
+                except Exception:
+                    await asyncio.sleep(2 * (attempt + 1))
+
+        # Fill any missing bubbles in this batch via free grouped fallback
+        missing_items = [it for it in batch_items if not translated_map.get(it["id"])]
+        if missing_items:
+            fallback_map = await _translate_batch_free(missing_items)
+            translated_map.update(fallback_map)
 
         for idx in range(start, end):
             if idx in translated_map and translated_map[idx]:
                 results[idx] = translated_map[idx]
+
+        if end < len(bubbles_text) and provider == "gemini":
+            await asyncio.sleep(0.8)
 
     return results

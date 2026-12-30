@@ -313,6 +313,16 @@ fun ScanFlowApp(store: SettingsStore) {
                         Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(16.dp)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("${info.seriesTitle} (${info.chapters.size} chapitres)", fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { selectedUrls = info.chapters.map { it.url }.toSet() },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Tout sélect.") }
+                                    OutlinedButton(
+                                        onClick = { selectedUrls = emptySet() },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Tout désélect.") }
+                                }
                                 Button(
                                     onClick = {
                                         val urls = info.chapters.filter { it.url in selectedUrls }.map { it.url }

@@ -377,15 +377,16 @@ export default function App() {
                 <button
                   className="btn btn-secondary"
                   style={{ padding: '10px 12px', fontSize: '0.82rem' }}
-                  onClick={() => {
-                    if (selectedUrls.length === seriesInfo.chapters.length) {
-                      setSelectedUrls([])
-                    } else {
-                      setSelectedUrls(seriesInfo.chapters.map((c) => c.url))
-                    }
-                  }}
+                  onClick={() => setSelectedUrls(seriesInfo.chapters.map((c) => c.url))}
                 >
-                  {selectedUrls.length === seriesInfo.chapters.length ? 'Aucun' : 'Tous'}
+                  Tout
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  style={{ padding: '10px 12px', fontSize: '0.82rem' }}
+                  onClick={() => setSelectedUrls([])}
+                >
+                  Aucun
                 </button>
               </div>
               <div style={{ maxHeight: 240, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
