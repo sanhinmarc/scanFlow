@@ -207,35 +207,42 @@ object BubbleOcrRenderer {
             if (fr.isEmpty()) continue
             val bgColor = sampleBgColor(bmp, b.x1, b.y1, b.x2, b.y2)
             cleanPaint.color = bgColor
-            // Clean each line with slight overlap to remove shadows/punctuation
+            // Clean each line generously + fill inner oval to erase any stray English strokes/shadows
             for (ln in b.lines) {
                 canvas.drawRoundRect(
-                    (ln.x1 - 6).coerceAtLeast(0).toFloat(),
-                    (ln.y1 - 5).coerceAtLeast(0).toFloat(),
-                    (ln.x2 + 6).coerceAtMost(bmp.width).toFloat(),
-                    (ln.y2 + 5).coerceAtMost(bmp.height).toFloat(),
+                    (ln.x1 - 8).coerceAtLeast(0).toFloat(),
+                    (ln.y1 - 7).coerceAtLeast(0).toFloat(),
+                    (ln.x2 + 8).coerceAtMost(bmp.width).toFloat(),
+                    (ln.y2 + 7).coerceAtMost(bmp.height).toFloat(),
                     8f, 8f, cleanPaint
+                )
+            }
+            if (b.lines.size > 1) {
+                canvas.drawOval(
+                    b.x1.toFloat(), b.y1.toFloat(),
+                    b.x2.toFloat(), b.y2.toFloat(),
+                    cleanPaint
                 )
             }
 
             val rawW = max(24, b.x2 - b.x1)
             val rawH = max(20, b.y2 - b.y1)
-            // Keep text strictly inside the bubble bounds (slight inset for oval corners)
-            val insetX = max(2, (rawW * 0.04f).toInt())
-            val insetY = max(1, (rawH * 0.03f).toInt())
+            // Keep text inside oval bubble bounds (~82% width) so top/bottom corners don't overflow
+            val insetX = max(4, (rawW * 0.09f).toInt())
+            val insetY = max(2, (rawH * 0.04f).toInt())
             val tx1 = (b.x1 + insetX).coerceAtLeast(2)
             val ty1 = (b.y1 + insetY).coerceAtLeast(2)
             val tx2 = (b.x2 - insetX).coerceAtMost(bmp.width - 2)
             val ty2 = (b.y2 - insetY).coerceAtMost(bmp.height - 2)
-            val boxW = max(24, tx2 - tx1)
-            val boxH = max(18, ty2 - ty1)
+            val boxW = max(20, tx2 - tx1)
+            val boxH = max(16, ty2 - ty1)
 
             val lum = 0.299 * Color.red(bgColor) + 0.587 * Color.green(bgColor) + 0.114 * Color.blue(bgColor)
             val fgColor = if (lum > 140) Color.rgb(18, 18, 22) else Color.rgb(248, 248, 250)
             val outlineColor = if (lum > 140) Color.WHITE else Color.rgb(15, 15, 20)
 
-            val maxSize = max(10f, min(32f, boxH * 0.42f) * fontScale)
-            val minSize = 8f
+            val maxSize = max(9f, min(30f, boxH * 0.40f) * fontScale)
+            val minSize = 6f
             var chosenSize = minSize
             var chosenLayout: StaticLayout? = null
             var sz = maxSize
@@ -243,7 +250,7 @@ object BubbleOcrRenderer {
                 textPaint.textSize = sz
                 val layout = StaticLayout.Builder.obtain(fr, 0, fr.length, textPaint, boxW)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setLineSpacing(0f, 1.08f)
+                    .setLineSpacing(0f, 1.04f)
                     .build()
                 val fitsWidth = (0 until layout.lineCount).all { layout.getLineWidth(it) <= boxW + 1f }
                 if (layout.height <= boxH && fitsWidth) {
@@ -258,12 +265,13 @@ object BubbleOcrRenderer {
                 textPaint.textSize = minSize
                 StaticLayout.Builder.obtain(fr, 0, fr.length, textPaint, boxW)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setLineSpacing(0f, 1.05f)
+                    .setLineSpacing(0f, 0.96f)
                     .build()
             }
 
             val startY = ty1 + max(0, (boxH - finalLayout.height) / 2)
             canvas.save()
+            canvas.clipRect(tx1, ty1, tx2, ty2)
             canvas.translate(tx1.toFloat(), startY.toFloat())
             // Only draw thin proportional outline on mid-tone / textured backgrounds
             if (lum in 55.0..195.0) {

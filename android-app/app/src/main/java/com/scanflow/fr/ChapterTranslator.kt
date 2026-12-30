@@ -30,7 +30,7 @@ Série : $seriesTitle$termsBlock
 RÈGLES STRICTES :
 1. Traduis chaque bulle dans un français naturel, fluide et dynamique (style scantrad).
 2. Respecte la continuité du dialogue (genre il/elle, tutoiement/vouvoiement cohérent).
-3. Sois concis pour que le texte tienne dans la bulle.
+3. Sois TRÈS CONCIS : la traduction française doit être courte (pas plus longue que l'anglais) pour tenir dans une petite bulle.
 4. Réponds UNIQUEMENT en JSON valide : {"translations": [{"id": 0, "fr": "..."}]}
         """.trimIndent()
     }

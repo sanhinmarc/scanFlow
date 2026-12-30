@@ -64,7 +64,7 @@ def _build_system_prompt(series_title: str, glossary: dict) -> str:
         "1. Traduis chaque bulle dans un français naturel, fluide et percutant (évite le mot-à-mot scolaire).\n"
         "2. Respecte la continuité du dialogue entre les bulles (genre il/elle, tutoiement/vouvoiement cohérent, réactions).\n"
         "3. Garde les noms propres cohérents (ne traduis pas les prénoms sauf s'ils ont un sens clair ou sont dans le glossaire).\n"
-        "4. Sois concis pour que le texte tienne facilement dans une bulle de BD.\n"
+        "4. Sois TRÈS CONCIS : la traduction française doit être courte (idéalement pas plus longue que l'anglais) pour tenir dans une petite bulle.\n"
         "5. Réponds UNIQUEMENT avec un objet JSON valide au format : "
         "{\"translations\": [{\"id\": 0, \"fr\": \"...\"}, ...]}."
     )

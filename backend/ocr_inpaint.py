@@ -249,8 +249,8 @@ def _fit_text_in_box(
     box_h: int,
     font_scale: float = 1.0,
 ) -> tuple[ImageFont.FreeTypeFont | ImageFont.ImageFont, list[str], int]:
-    max_size = max(10, int(min(32, box_h * 0.42) * font_scale))
-    min_size = 8
+    max_size = max(9, int(min(30, box_h * 0.40) * font_scale))
+    min_size = 6
 
     best_font = _load_font(min_size)
     best_lines = _wrap_text(draw, text, best_font, box_w)
@@ -259,7 +259,7 @@ def _fit_text_in_box(
     for size in range(max_size, min_size - 1, -1):
         font = _load_font(size)
         lines = _wrap_text(draw, text, font, box_w)
-        line_h = int(size * 1.15)
+        line_h = int(size * 1.12)
         total_h = len(lines) * line_h
         # Check widest line
         max_line_w = 0
@@ -297,17 +297,23 @@ def render_translated_page(
 
         if is_uniform:
             for ln in b.lines:
-                lx1 = max(0, ln.x1 - 4)
-                ly1 = max(0, ln.y1 - 4)
-                lx2 = min(w, ln.x2 + 4)
-                ly2 = min(h, ln.y2 + 4)
+                lx1 = max(0, ln.x1 - 8)
+                ly1 = max(0, ln.y1 - 7)
+                lx2 = min(w, ln.x2 + 8)
+                ly2 = min(h, ln.y2 + 7)
                 img_bgr[ly1:ly2, lx1:lx2] = bg_bgr
+            if len(b.lines) > 1:
+                cx = (b.x1 + b.x2) // 2
+                cy = (b.y1 + b.y2) // 2
+                ax = max(4, (b.x2 - b.x1) // 2)
+                ay = max(4, (b.y2 - b.y1) // 2)
+                cv2.ellipse(img_bgr, (cx, cy), (ax, ay), 0, 0, 360, tuple(int(c) for c in bg_bgr), -1)
         else:
             for ln in b.lines:
-                lx1 = max(0, ln.x1 - 5)
-                ly1 = max(0, ln.y1 - 5)
-                lx2 = min(w, ln.x2 + 5)
-                ly2 = min(h, ln.y2 + 5)
+                lx1 = max(0, ln.x1 - 7)
+                ly1 = max(0, ln.y1 - 6)
+                lx2 = min(w, ln.x2 + 7)
+                ly2 = min(h, ln.y2 + 6)
                 cv2.rectangle(inpaint_mask, (lx1, ly1), (lx2, ly2), 255, -1)
 
     if np.any(inpaint_mask):
@@ -322,8 +328,8 @@ def render_translated_page(
         text = b.translated_text.strip()
         raw_w = max(24, b.x2 - b.x1)
         raw_h = max(20, b.y2 - b.y1)
-        inset_x = max(2, int(raw_w * 0.04))
-        inset_y = max(1, int(raw_h * 0.03))
+        inset_x = max(4, int(raw_w * 0.09))
+        inset_y = max(2, int(raw_h * 0.04))
         tx1 = max(2, b.x1 + inset_x)
         ty1 = max(2, b.y1 + inset_y)
         tx2 = min(w - 2, b.x2 - inset_x)
