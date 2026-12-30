@@ -179,7 +179,8 @@ object ChapterScraper {
         // 1. ComicWorld (#cwPages)
         doc.getElementById("cwPages")?.let { el ->
             try {
-                val raw = Base64.decode(el.text().trim(), Base64.DEFAULT)
+                val b64 = el.data().ifBlank { el.text() }.trim()
+                val raw = Base64.decode(b64, Base64.DEFAULT)
                 if (raw.size > 16) {
                     val key = raw.copyOfRange(0, 16)
                     val out = ByteArray(raw.size - 16) { i -> (raw[i + 16].toInt() xor key[i % 16].toInt()).toByte() }

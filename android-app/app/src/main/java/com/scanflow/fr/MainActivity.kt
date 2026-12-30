@@ -3,6 +3,7 @@ package com.scanflow.fr
 import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,6 +69,9 @@ fun ScanFlowApp(store: SettingsStore) {
     val scope = rememberCoroutineScope()
 
     var currentTab by remember { mutableStateOf("translate") }
+    BackHandler(enabled = currentTab != "translate") {
+        currentTab = if (currentTab == "reader") "library" else "translate"
+    }
     var config by remember { mutableStateOf(store.loadConfig()) }
     var chapters by remember { mutableStateOf(store.listCachedChapters()) }
     var activeChapter by remember { mutableStateOf<CachedChapterMeta?>(null) }

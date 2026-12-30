@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Speech bubble -->
+    <path
+        android:fillColor="#6366F1"
+        android:pathData="M28,28h52a8,8 0 0,1 8,8v28a8,8 0 0,1 -8,8H50l-14,12v-12H28a8,8 0 0,1 -8,-8V36a8,8 0 0,1 8,-8z" />
+    <!-- Bold "FR" badge lines / stylized F & R -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,41h13v4.5h-8.5v4.5h7v4.5h-7v6.5H36V41zM54,41h9.5c4,0 6.5,2.2 6.5,5.8c0,2.7 -1.5,4.6 -4,5.4l4.5,8.8h-5l-4,-8.2H58.5v8.2H54V41zM58.5,45.2v4.3h4.5c1.6,0 2.5,-0.8 2.5,-2.15c0,-1.35 -0.9,-2.15 -2.5,-2.15H58.5z" />
+</vector>
