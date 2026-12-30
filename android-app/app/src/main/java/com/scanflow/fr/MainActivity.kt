@@ -69,8 +69,13 @@ fun ScanFlowApp(store: SettingsStore) {
     val scope = rememberCoroutineScope()
 
     var currentTab by remember { mutableStateOf("translate") }
-    BackHandler(enabled = currentTab != "translate") {
-        currentTab = if (currentTab == "reader") "library" else "translate"
+    var selectedLibrarySeries by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = currentTab != "translate" || selectedLibrarySeries != null) {
+        if (currentTab == "library" && selectedLibrarySeries != null) {
+            selectedLibrarySeries = null
+        } else {
+            currentTab = if (currentTab == "reader") "library" else "translate"
+        }
     }
     var config by remember { mutableStateOf(store.loadConfig()) }
     var chapters by remember { mutableStateOf(store.listCachedChapters()) }
@@ -336,7 +341,7 @@ fun ScanFlowApp(store: SettingsStore) {
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Tout traduire (${selectedUrls.size})") }
 
-                                info.chapters.take(60).forEach { ch ->
+                                info.chapters.forEach { ch ->
                                     val checked = ch.url in selectedUrls
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clickable {
@@ -381,28 +386,67 @@ fun ScanFlowApp(store: SettingsStore) {
                     )
                 }
 
-                "library" -> LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    item { Text("Bibliothèque (${chapters.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
-                    items(chapters, key = { it.id }) { ch ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                activeChapter = ch
-                                currentTab = "reader"
-                            }
-                        ) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(ch.seriesTitle, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${ch.chapterTitle} • ${ch.pageCount} pages", color = Color.Gray, fontSize = 13.sp)
+                "library" -> {
+                    val grouped = chapters.groupBy { it.seriesTitle.trim().ifEmpty { "Webtoon" } }
+                        .entries
+                        .sortedByDescending { e -> e.value.maxOfOrNull { it.createdAt } ?: 0L }
+                    val activeList = selectedLibrarySeries?.let { grouped.find { g -> g.key == it }?.value }
+                        ?.sortedBy { ch ->
+                            Regex("(?:chapter|chapitre|ch\\.?|ep\\.?|episode)[\\s._-]*(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE)
+                                .find("${ch.chapterTitle} ${ch.sourceUrl}")?.groupValues?.get(1)?.toDoubleOrNull() ?: 999999.0
+                        }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (activeList != null && selectedLibrarySeries != null) {
+                            item {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { selectedLibrarySeries = null }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                                    }
+                                    Column {
+                                        Text(selectedLibrarySeries!!, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                        Text("${activeList.size} chapitres", color = Color.Gray, fontSize = 13.sp)
+                                    }
                                 }
-                                IconButton(onClick = {
-                                    store.deleteChapter(ch.id)
-                                    chapters = store.listCachedChapters()
-                                }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFCA5A5)) }
+                            }
+                            items(activeList, key = { it.id }) { ch ->
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = SurfaceDark),
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        activeChapter = ch
+                                        currentTab = "reader"
+                                    }
+                                ) {
+                                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(ch.chapterTitle, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${ch.pageCount} pages", color = Color.Gray, fontSize = 13.sp)
+                                        }
+                                        IconButton(onClick = {
+                                            store.deleteChapter(ch.id)
+                                            chapters = store.listCachedChapters()
+                                        }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFCA5A5)) }
+                                    }
+                                }
+                            }
+                        } else {
+                            item { Text("Mes Séries (${grouped.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                            items(grouped, key = { it.key }) { (series, list) ->
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = SurfaceDark),
+                                    modifier = Modifier.fillMaxWidth().clickable { selectedLibrarySeries = series }
+                                ) {
+                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(series, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${list.size} chapitre(s) traduit(s)", color = Color.Gray, fontSize = 13.sp)
+                                        }
+                                        Icon(Icons.Default.ChevronRight, null, tint = Color.Gray)
+                                    }
+                                }
                             }
                         }
                     }

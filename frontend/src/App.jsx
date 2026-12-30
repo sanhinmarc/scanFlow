@@ -39,6 +39,7 @@ export default function App() {
 
   // Library & Settings state
   const [chapters, setChapters] = useState([])
+  const [selectedLibrarySeries, setSelectedLibrarySeries] = useState(null)
   const [settings, setSettings] = useState({
     provider: 'gemini',
     gemini_api_key: '',
@@ -605,43 +606,107 @@ export default function App() {
         </div>
       )}
 
-      {/* TAB 3: LIBRARY (CACHE) */}
-      {tab === 'library' && (
-        <main className="container">
-          <h2 className="card-title" style={{ fontSize: '1.05rem', marginBottom: 14 }}>
-            <Library size={19} color="#818cf8" />
-            Chapitres traduits ({chapters.length})
-          </h2>
-          {chapters.length === 0 ? (
-            <div className="card">
-              <p className="muted" style={{ margin: 0 }}>
-                Aucun chapitre en cache pour l'instant. Lance une traduction depuis l'onglet Traduire !
-              </p>
-            </div>
-          ) : (
-            chapters.map((ch) => (
-              <div key={ch.id} className="card row" style={{ justifyContent: 'space-between' }}>
-                <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => openChapter(ch)}>
-                  <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {ch.series_title}
-                  </div>
-                  <div className="muted" style={{ fontSize: '0.82rem', marginTop: 2 }}>
-                    {ch.chapter_title} • {ch.page_count} pages • {ch.bubble_count} bulles
+      {/* TAB 3: LIBRARY (GROUPED BY SERIES) */}
+      {tab === 'library' && (() => {
+        const extractChNum = (ch) => {
+          const m = `${ch.chapter_title} ${ch.source_url || ''}`.match(/(?:chapter|chapitre|ch\.?|ep\.?|episode)[\s._-]*(\d+(?:\.\d+)?)/i)
+          return m ? parseFloat(m[1]) : 999999
+        }
+        const grouped = chapters.reduce((acc, ch) => {
+          const key = (ch.series_title || 'Webtoon').trim()
+          if (!acc[key]) acc[key] = []
+          acc[key].push(ch)
+          return acc
+        }, {})
+        const seriesList = Object.entries(grouped).map(([title, list]) => ({
+          title,
+          chapters: [...list].sort((a, b) => extractChNum(a) - extractChNum(b)),
+          latestAt: Math.max(...list.map((c) => c.created_at || 0)),
+        })).sort((a, b) => b.latestAt - a.latestAt)
+
+        const activeSeriesObj = selectedLibrarySeries
+          ? seriesList.find((s) => s.title === selectedLibrarySeries)
+          : null
+
+        return (
+          <main className="container">
+            {activeSeriesObj ? (
+              <>
+                <div className="row" style={{ marginBottom: 14 }}>
+                  <button
+                    className="btn btn-secondary"
+                    style={{ padding: '8px 12px' }}
+                    onClick={() => setSelectedLibrarySeries(null)}
+                  >
+                    <ArrowLeft size={17} />
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h2 className="card-title" style={{ fontSize: '1.05rem', margin: 0 }}>
+                      {activeSeriesObj.title}
+                    </h2>
+                    <div className="muted" style={{ fontSize: '0.8rem' }}>
+                      {activeSeriesObj.chapters.length} chapitres traduits
+                    </div>
                   </div>
                 </div>
-                <div className="row">
-                  <button className="btn btn-primary" style={{ width: 'auto', padding: '8px 14px' }} onClick={() => openChapter(ch)}>
-                    Lire
-                  </button>
-                  <button className="btn btn-danger" style={{ padding: '8px 10px' }} onClick={() => removeChapter(ch.id)}>
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </main>
-      )}
+                {activeSeriesObj.chapters.map((ch) => (
+                  <div key={ch.id} className="card row" style={{ justifyContent: 'space-between' }}>
+                    <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => openChapter(ch)}>
+                      <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {ch.chapter_title}
+                      </div>
+                      <div className="muted" style={{ fontSize: '0.82rem', marginTop: 2 }}>
+                        {ch.page_count} pages • {ch.bubble_count} bulles
+                      </div>
+                    </div>
+                    <div className="row">
+                      <button className="btn btn-primary" style={{ width: 'auto', padding: '8px 14px' }} onClick={() => openChapter(ch)}>
+                        Lire
+                      </button>
+                      <button className="btn btn-danger" style={{ padding: '8px 10px' }} onClick={() => removeChapter(ch.id)}>
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <>
+                <h2 className="card-title" style={{ fontSize: '1.05rem', marginBottom: 14 }}>
+                  <Library size={19} color="#818cf8" />
+                  Mes Séries ({seriesList.length})
+                </h2>
+                {seriesList.length === 0 ? (
+                  <div className="card">
+                    <p className="muted" style={{ margin: 0 }}>
+                      Aucun chapitre en cache pour l'instant. Lance une traduction depuis l'onglet Traduire !
+                    </p>
+                  </div>
+                ) : (
+                  seriesList.map((s) => (
+                    <div
+                      key={s.title}
+                      className="card row"
+                      style={{ justifyContent: 'space-between', cursor: 'pointer' }}
+                      onClick={() => setSelectedLibrarySeries(s.title)}
+                    >
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: '1rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {s.title}
+                        </div>
+                        <div className="muted" style={{ fontSize: '0.82rem', marginTop: 3 }}>
+                          {s.chapters.length} chapitre{s.chapters.length > 1 ? 's' : ''} disponible{s.chapters.length > 1 ? 's' : ''}
+                        </div>
+                      </div>
+                      <ChevronRight size={20} color="#9ca3af" />
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+          </main>
+        )
+      })()}
 
       {/* TAB 4: SETTINGS & GLOSSARY */}
       {tab === 'settings' && (

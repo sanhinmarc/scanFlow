@@ -152,7 +152,9 @@ object ChapterScraper {
         val doc = Jsoup.parse(html, url)
 
         val pageTitle = doc.title().ifBlank { "Webtoon" }
-        val seriesTitle = pageTitle.split(Regex("\\s*[|\\-–]\\s*")).firstOrNull()?.trim()?.take(60)?.ifEmpty { "Webtoon" } ?: "Webtoon"
+        val baseTitle = pageTitle.split(Regex("\\s*[|–]\\s*")).firstOrNull()?.trim() ?: "Webtoon"
+        val chPrefixMatch = Regex("^(?:chapter|chapitre|ch\\.?|ep\\.?|episode)\\s*\\d+(?:\\.\\d+)?\\s*[-–:]\\s*(.+)$", RegexOption.IGNORE_CASE).find(baseTitle)
+        val seriesTitle = (chPrefixMatch?.groupValues?.get(1) ?: baseTitle.split("-").firstOrNull() ?: "Webtoon").trim().take(60).ifEmpty { "Webtoon" }
         val chapterTitle = pageTitle.take(80)
 
         var nextUrl: String? = null
@@ -332,11 +334,37 @@ object ChapterScraper {
         }
 
         collect(doc)
-        if (doc.getElementById("cwMoreChapters") != null) {
-            try {
-                val ascHtml = String(httpGet("$baseClean/?order=asc", WEB_UA, referer))
-                collect(Jsoup.parse(ascHtml, url))
-            } catch (_: Exception) {}
+        doc.getElementById("cwMoreChapters")?.let { moreBtn ->
+            val comicId = moreBtn.attr("data-comic-id")
+            if (comicId.isNotBlank()) {
+                try {
+                    val nonce = Regex("""comicworld_ajax\s*=\s*\{[^}]*"nonce"\s*:\s*"([^"]+)"""")
+                        .find(html)?.groupValues?.get(1) ?: ""
+                    val ajaxUrl = URL(parsed, "/wp-admin/admin-ajax.php").toString()
+                    var offset = moreBtn.attr("data-offset").toIntOrNull() ?: 20
+                    val order = moreBtn.attr("data-order").ifBlank { "desc" }
+                    for (step in 0 until 30) {
+                        val form = okhttp3.FormBody.Builder()
+                            .add("action", "load_more_chapters")
+                            .add("nonce", nonce)
+                            .add("comic_id", comicId)
+                            .add("offset", offset.toString())
+                            .add("order", order)
+                            .add("ui", "v2")
+                            .build()
+                        val req = Request.Builder().url(ajaxUrl).header("User-Agent", WEB_UA).header("Referer", url).post(form).build()
+                        val ajStr = client.newCall(req).execute().use { it.body?.string() ?: "" }
+                        val ajJson = JSONObject(ajStr)
+                        if (!ajJson.optBoolean("success", false)) break
+                        val dataObj = ajJson.optJSONObject("data") ?: break
+                        val chunkHtml = dataObj.optString("html", "")
+                        val cnt = dataObj.optInt("count", 0)
+                        if (chunkHtml.isBlank() || cnt <= 0) break
+                        collect(Jsoup.parse(chunkHtml, url))
+                        offset += cnt
+                    }
+                } catch (_: Exception) {}
+            }
         }
 
         val chapters = found.sortedBy { it.first }.map { SeriesChapterItem(it.second, it.third, chapterIdForKey(it.third)) }

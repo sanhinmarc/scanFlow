@@ -155,7 +155,9 @@ async def _fetch_generic_chapter(url: str) -> ChapterData:
         soup = BeautifulSoup(resp.text, "html.parser")
 
         page_title = (soup.title.string or "Webtoon").strip() if soup.title else "Webtoon"
-        series_title = page_title.split("-")[0].strip()[:60] or "Webtoon"
+        base_title = re.split(r"\s*[|–]\s*", page_title)[0].strip()
+        m_ch_prefix = re.match(r"^(?:chapter|chapitre|ch\.?|ep\.?|episode)\s*\d+(?:\.\d+)?\s*[-–:]\s*(.+)$", base_title, re.I)
+        series_title = (m_ch_prefix.group(1) if m_ch_prefix else base_title.split("-")[0]).strip()[:60] or "Webtoon"
         chapter_title = page_title[:80]
 
         # Find next/prev links
@@ -366,12 +368,39 @@ async def fetch_series_chapters(url: str) -> dict:
                 found.append((num, label, href))
 
         _collect_links(soup)
-        # Also check ?order=asc if site paginates newest/oldest (like ComicWorld)
-        if soup.find(id="cwMoreChapters"):
+        # Load all paginated chapters if site uses ComicWorld (#cwMoreChapters AJAX)
+        more_btn = soup.find(id="cwMoreChapters")
+        if more_btn and more_btn.get("data-comic-id"):
             try:
-                asc_resp = await client.get(f"{base_clean}/?order=asc")
-                if asc_resp.status_code == 200:
-                    _collect_links(BeautifulSoup(asc_resp.text, "html.parser"))
+                m_nonce = re.search(r'comicworld_ajax\s*=\s*\{[^}]*"nonce"\s*:\s*"([^"]+)"', resp.text)
+                nonce = m_nonce.group(1) if m_nonce else ""
+                ajax_url = urljoin(url, "/wp-admin/admin-ajax.php")
+                comic_id = more_btn["data-comic-id"]
+                offset = int(more_btn.get("data-offset", 20))
+                order = more_btn.get("data-order", "desc")
+                for _ in range(30):
+                    aj_resp = await client.post(
+                        ajax_url,
+                        data={
+                            "action": "load_more_chapters",
+                            "nonce": nonce,
+                            "comic_id": comic_id,
+                            "offset": str(offset),
+                            "order": order,
+                            "ui": "v2",
+                        },
+                    )
+                    if aj_resp.status_code != 200:
+                        break
+                    aj_json = aj_resp.json()
+                    if not isinstance(aj_json, dict) or not aj_json.get("success"):
+                        break
+                    chunk_html = aj_json.get("data", {}).get("html", "")
+                    cnt = int(aj_json.get("data", {}).get("count", 0))
+                    if not chunk_html or cnt <= 0:
+                        break
+                    _collect_links(BeautifulSoup(chunk_html, "html.parser"))
+                    offset += cnt
             except Exception:
                 pass
 
