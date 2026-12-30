@@ -109,8 +109,8 @@ object BubbleOcrRenderer {
         val cxA = (a.x1 + a.x2) / 2f
         val cxB = (b.x1 + b.x2) / 2f
         val maxW = max(a.x2 - a.x1, b.x2 - b.x1)
-        if (vGap <= avgH * 1.15f && (hOverlap > 0 || abs(cxA - cxB) < max(maxW * 0.7f, avgH * 2.5f))) return true
-        if (vGap == 0 && hGap <= avgH * 1.2f) return true
+        if (vGap <= avgH * 0.75f && (hOverlap > 0 || abs(cxA - cxB) < max(maxW * 0.5f, avgH * 1.6f))) return true
+        if (vGap == 0 && hGap <= avgH * 0.9f) return true
         return false
     }
 
@@ -153,7 +153,7 @@ object BubbleOcrRenderer {
     }
 
     private fun sampleBgColor(bmp: Bitmap, x1: Int, y1: Int, x2: Int, y2: Int): Int {
-        val pad = 5
+        val pad = 2
         val ox1 = (x1 - pad).coerceAtLeast(0)
         val oy1 = (y1 - pad).coerceAtLeast(0)
         val ox2 = (x2 + pad).coerceAtMost(bmp.width - 1)
@@ -161,21 +161,27 @@ object BubbleOcrRenderer {
         val rs = mutableListOf<Int>()
         val gs = mutableListOf<Int>()
         val bs = mutableListOf<Int>()
-        val stepX = max(1, (ox2 - ox1) / 8)
-        val stepY = max(1, (oy2 - oy1) / 8)
+        var whiteCount = 0
+        var blackCount = 0
+        val stepX = max(1, (ox2 - ox1) / 10)
+        val stepY = max(1, (oy2 - oy1) / 10)
+        fun addPx(p: Int) {
+            val r = Color.red(p); val g = Color.green(p); val b = Color.blue(p)
+            rs.add(r); gs.add(g); bs.add(b)
+            if (r > 230 && g > 230 && b > 230) whiteCount++
+            else if (r < 30 && g < 30 && b < 30) blackCount++
+        }
         for (x in ox1..ox2 step stepX) {
-            for (y in listOf(oy1, oy2)) {
-                val p = bmp.getPixel(x, y)
-                rs.add(Color.red(p)); gs.add(Color.green(p)); bs.add(Color.blue(p))
-            }
+            addPx(bmp.getPixel(x, oy1))
+            addPx(bmp.getPixel(x, oy2))
         }
         for (y in oy1..oy2 step stepY) {
-            for (x in listOf(ox1, ox2)) {
-                val p = bmp.getPixel(x, y)
-                rs.add(Color.red(p)); gs.add(Color.green(p)); bs.add(Color.blue(p))
-            }
+            addPx(bmp.getPixel(ox1, y))
+            addPx(bmp.getPixel(ox2, y))
         }
         if (rs.isEmpty()) return Color.WHITE
+        if (whiteCount >= rs.size * 0.4f) return Color.WHITE
+        if (blackCount >= rs.size * 0.55f) return Color.rgb(16, 16, 20)
         rs.sort(); gs.sort(); bs.sort()
         val mid = rs.size / 2
         return Color.rgb(rs[mid], gs[mid], bs[mid])
@@ -201,63 +207,72 @@ object BubbleOcrRenderer {
             if (fr.isEmpty()) continue
             val bgColor = sampleBgColor(bmp, b.x1, b.y1, b.x2, b.y2)
             cleanPaint.color = bgColor
+            // Clean each line with slight overlap to remove shadows/punctuation
             for (ln in b.lines) {
                 canvas.drawRoundRect(
-                    (ln.x1 - 4).coerceAtLeast(0).toFloat(),
-                    (ln.y1 - 4).coerceAtLeast(0).toFloat(),
-                    (ln.x2 + 4).coerceAtMost(bmp.width).toFloat(),
-                    (ln.y2 + 4).coerceAtMost(bmp.height).toFloat(),
-                    6f, 6f, cleanPaint
+                    (ln.x1 - 6).coerceAtLeast(0).toFloat(),
+                    (ln.y1 - 5).coerceAtLeast(0).toFloat(),
+                    (ln.x2 + 6).coerceAtMost(bmp.width).toFloat(),
+                    (ln.y2 + 5).coerceAtMost(bmp.height).toFloat(),
+                    8f, 8f, cleanPaint
                 )
             }
 
-            val padX = max(8, ((b.x2 - b.x1) * 0.08f).toInt())
-            val padY = max(6, ((b.y2 - b.y1) * 0.08f).toInt())
-            val tx1 = (b.x1 - padX).coerceAtLeast(4)
-            val ty1 = (b.y1 - padY).coerceAtLeast(4)
-            val tx2 = (b.x2 + padX).coerceAtMost(bmp.width - 4)
-            val ty2 = (b.y2 + padY).coerceAtMost(bmp.height - 4)
-            val boxW = max(48, tx2 - tx1)
-            val boxH = max(28, ty2 - ty1)
+            val rawW = max(24, b.x2 - b.x1)
+            val rawH = max(20, b.y2 - b.y1)
+            // Keep text strictly inside the bubble bounds (slight inset for oval corners)
+            val insetX = max(2, (rawW * 0.04f).toInt())
+            val insetY = max(1, (rawH * 0.03f).toInt())
+            val tx1 = (b.x1 + insetX).coerceAtLeast(2)
+            val ty1 = (b.y1 + insetY).coerceAtLeast(2)
+            val tx2 = (b.x2 - insetX).coerceAtMost(bmp.width - 2)
+            val ty2 = (b.y2 - insetY).coerceAtMost(bmp.height - 2)
+            val boxW = max(24, tx2 - tx1)
+            val boxH = max(18, ty2 - ty1)
 
             val lum = 0.299 * Color.red(bgColor) + 0.587 * Color.green(bgColor) + 0.114 * Color.blue(bgColor)
-            val fgColor = if (lum > 135) Color.rgb(18, 18, 22) else Color.rgb(248, 248, 250)
-            val outlineColor = if (lum > 135) Color.WHITE else Color.rgb(15, 15, 20)
+            val fgColor = if (lum > 140) Color.rgb(18, 18, 22) else Color.rgb(248, 248, 250)
+            val outlineColor = if (lum > 140) Color.WHITE else Color.rgb(15, 15, 20)
 
-            var chosenSize = 14f * fontScale
-            val maxSize = max(14f, min(36f, boxH * 0.45f) * fontScale)
+            val maxSize = max(10f, min(32f, boxH * 0.42f) * fontScale)
+            val minSize = 8f
+            var chosenSize = minSize
             var chosenLayout: StaticLayout? = null
             var sz = maxSize
-            while (sz >= 11f) {
+            while (sz >= minSize) {
                 textPaint.textSize = sz
                 val layout = StaticLayout.Builder.obtain(fr, 0, fr.length, textPaint, boxW)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setLineSpacing(0f, 1.12f)
+                    .setLineSpacing(0f, 1.08f)
                     .build()
-                if (layout.height <= boxH) {
+                val fitsWidth = (0 until layout.lineCount).all { layout.getLineWidth(it) <= boxW + 1f }
+                if (layout.height <= boxH && fitsWidth) {
                     chosenSize = sz
                     chosenLayout = layout
                     break
                 }
-                sz -= 2f
+                sz -= 1f
             }
             val finalLayout = chosenLayout ?: run {
-                textPaint.textSize = chosenSize
+                chosenSize = minSize
+                textPaint.textSize = minSize
                 StaticLayout.Builder.obtain(fr, 0, fr.length, textPaint, boxW)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setLineSpacing(0f, 1.05f)
                     .build()
             }
 
             val startY = ty1 + max(0, (boxH - finalLayout.height) / 2)
             canvas.save()
             canvas.translate(tx1.toFloat(), startY.toFloat())
-            if (lum in 45.0..210.0) {
+            // Only draw thin proportional outline on mid-tone / textured backgrounds
+            if (lum in 55.0..195.0) {
                 strokePaint.textSize = chosenSize
-                strokePaint.strokeWidth = 3f
+                strokePaint.strokeWidth = max(1.5f, chosenSize * 0.14f)
                 strokePaint.color = outlineColor
                 val sLayout = StaticLayout.Builder.obtain(fr, 0, fr.length, strokePaint, boxW)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setLineSpacing(0f, 1.12f)
+                    .setLineSpacing(0f, 1.08f)
                     .build()
                 sLayout.draw(canvas)
             }

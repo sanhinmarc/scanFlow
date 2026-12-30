@@ -130,10 +130,10 @@ def _should_merge(a: TextBox, b: TextBox) -> bool:
     max_w = max(a.x2 - a.x1, b.x2 - b.x1)
 
     # Stacked lines inside a speech bubble (centered or close horizontally)
-    if v_gap <= avg_h * 1.15 and (h_overlap > 0 or abs(cx_a - cx_b) < max(max_w * 0.7, avg_h * 2.5)):
+    if v_gap <= avg_h * 0.75 and (h_overlap > 0 or abs(cx_a - cx_b) < max(max_w * 0.5, avg_h * 1.6)):
         return True
     # Side-by-side words on the same line
-    if v_gap == 0 and h_gap <= avg_h * 1.2:
+    if v_gap == 0 and h_gap <= avg_h * 0.9:
         return True
     return False
 
@@ -249,17 +249,17 @@ def _fit_text_in_box(
     box_h: int,
     font_scale: float = 1.0,
 ) -> tuple[ImageFont.FreeTypeFont | ImageFont.ImageFont, list[str], int]:
-    max_size = max(13, int(min(36, box_h * 0.45) * font_scale))
-    min_size = 11
+    max_size = max(10, int(min(32, box_h * 0.42) * font_scale))
+    min_size = 8
 
     best_font = _load_font(min_size)
     best_lines = _wrap_text(draw, text, best_font, box_w)
-    best_lh = min_size + 4
+    best_lh = min_size + 2
 
-    for size in range(max_size, min_size - 1, -2):
+    for size in range(max_size, min_size - 1, -1):
         font = _load_font(size)
         lines = _wrap_text(draw, text, font, box_w)
-        line_h = int(size * 1.22)
+        line_h = int(size * 1.15)
         total_h = len(lines) * line_h
         # Check widest line
         max_line_w = 0
@@ -320,16 +320,17 @@ def render_translated_page(
 
     for b, bg_rgb, is_uniform in bubble_styles:
         text = b.translated_text.strip()
-        # Expand target box slightly for comfortable French rendering
-        pad_x = max(8, int((b.x2 - b.x1) * 0.08))
-        pad_y = max(6, int((b.y2 - b.y1) * 0.08))
-        tx1 = max(4, b.x1 - pad_x)
-        ty1 = max(4, b.y1 - pad_y)
-        tx2 = min(w - 4, b.x2 + pad_x)
-        ty2 = min(h - 4, b.y2 + pad_y)
+        raw_w = max(24, b.x2 - b.x1)
+        raw_h = max(20, b.y2 - b.y1)
+        inset_x = max(2, int(raw_w * 0.04))
+        inset_y = max(1, int(raw_h * 0.03))
+        tx1 = max(2, b.x1 + inset_x)
+        ty1 = max(2, b.y1 + inset_y)
+        tx2 = min(w - 2, b.x2 - inset_x)
+        ty2 = min(h - 2, b.y2 - inset_y)
 
-        box_w = max(40, tx2 - tx1)
-        box_h = max(24, ty2 - ty1)
+        box_w = max(24, tx2 - tx1)
+        box_h = max(18, ty2 - ty1)
 
         font, lines, line_h = _fit_text_in_box(draw, text, box_w, box_h, font_scale=font_scale)
         total_h = len(lines) * line_h
@@ -337,13 +338,13 @@ def render_translated_page(
 
         # Pick contrasting text color from background luminance
         lum = 0.299 * bg_rgb[0] + 0.587 * bg_rgb[1] + 0.114 * bg_rgb[2]
-        text_color = (18, 18, 22) if lum > 135 else (248, 248, 250)
-        stroke_color = (255, 255, 255) if lum <= 135 else (255, 255, 255)
-        stroke_w = 0 if (is_uniform and (lum > 210 or lum < 45)) else 2
-        if stroke_w > 0 and lum > 135:
-            stroke_color = (255, 255, 255)
-        elif stroke_w > 0:
-            stroke_color = (15, 15, 20)
+        text_color = (18, 18, 22) if lum > 140 else (248, 248, 250)
+        if is_uniform and (lum > 195 or lum < 55):
+            stroke_w = 0
+        else:
+            font_sz = getattr(font, "size", 12)
+            stroke_w = max(1, font_sz // 8)
+        stroke_color = (255, 255, 255) if lum > 140 else (15, 15, 20)
 
         for idx, ln in enumerate(lines):
             bb = draw.textbbox((0, 0), ln, font=font)
